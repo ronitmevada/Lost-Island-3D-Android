@@ -44,6 +44,8 @@ class IslandRenderer : GLSurfaceView.Renderer {
     private val vp = FloatArray(16)
     private val mvp = FloatArray(16)
     private lateinit var cube: FloatBuffer
+    private lateinit var sphereMesh: FloatBuffer
+    private var sphereVertexCount = 0
     private val relics = arrayOf(floatArrayOf(-7f,-7f), floatArrayOf(7f,-9f), floatArrayOf(10f,3f), floatArrayOf(-10f,5f), floatArrayOf(1f,12f), floatArrayOf(-3f,6f), floatArrayOf(6f,-2f), floatArrayOf(-11f,-2f))
     private val taken = BooleanArray(relics.size)
     private val enemyX = floatArrayOf(-9f, 9f, 0f, 12f)
@@ -78,6 +80,10 @@ class IslandRenderer : GLSurfaceView.Renderer {
         val data = vertices()
         cube = ByteBuffer.allocateDirect(data.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         cube.put(data).position(0)
+        val sphereData = sphereVertices(14, 10)
+        sphereVertexCount = sphereData.size / 3
+        sphereMesh = ByteBuffer.allocateDirect(sphereData.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        sphereMesh.put(sphereData).position(0)
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -125,9 +131,9 @@ class IslandRenderer : GLSurfaceView.Renderer {
             val t = trees[i]
             val h = 1.6f + (i%3)*.35f
             box(t[0],h*.55f,t[1],.38f,h,.38f,.29f,.15f,.075f)
-            box(t[0],h+0.35f,t[1],1.65f,1.35f,1.65f,.075f,.27f,.12f)
-            box(t[0]+.32f,h+.82f,t[1]-.18f,1.05f,1f,1.05f,.12f,.37f,.16f)
-            box(t[0]-.32f,h+.45f,t[1]+.22f,.85f,.85f,.85f,.09f,.32f,.14f)
+            sphere(t[0],h+0.35f,t[1],1.0f,1.05f,1.0f,.075f,.27f,.12f)
+            sphere(t[0]+.32f,h+.82f,t[1]-.18f,.68f,.72f,.68f,.12f,.37f,.16f)
+            sphere(t[0]-.32f,h+.45f,t[1]+.22f,.58f,.62f,.58f,.09f,.32f,.14f)
         }
         // Ancient temple, pillars and glowing entrance.
         box(0f,.7f,-13f,7.4f,1.2f,2.5f,.43f,.39f,.31f)
@@ -141,20 +147,20 @@ class IslandRenderer : GLSurfaceView.Renderer {
         val rocks = arrayOf(floatArrayOf(-7f,2f),floatArrayOf(8f,7f),floatArrayOf(-5f,10f),floatArrayOf(10f,-4f),floatArrayOf(-10f,-7f),floatArrayOf(5f,5f),floatArrayOf(-3f,-11f))
         for (i in rocks.indices) {
             val r = rocks[i]
-            box(r[0],.42f,r[1],1.2f+(i%2)*.4f,.75f,1f,.34f,.36f,.34f)
-            box(r[0]+.45f,.35f,r[1]+.25f,.55f,.55f,.6f,.29f,.32f,.29f)
+            sphere(r[0],.42f,r[1],.72f+(i%2)*.18f,.48f,.62f,.34f,.36f,.34f)
+            sphere(r[0]+.45f,.35f,r[1]+.25f,.34f,.34f,.36f,.29f,.32f,.29f)
         }
         for (i in relics.indices) if (!taken[i]) {
             val bob = .18f * sin(time*2.6f+i)
             val glow = .78f + .22f*sin(time*4f+i)
             box(relics[i][0],.35f,relics[i][1],.8f,.35f,.8f,.35f,.31f,.22f)
-            box(relics[i][0],.8f+bob,relics[i][1],.36f,.62f,.36f,glow,.68f,.12f)
-            box(relics[i][0],1.2f+bob,relics[i][1],.14f,.3f,.14f,1f,.93f,.52f)
+            sphere(relics[i][0],.8f+bob,relics[i][1],.24f,.48f,.24f,glow,.68f,.12f)
+            sphere(relics[i][0],1.2f+bob,relics[i][1],.12f,.2f,.12f,1f,.93f,.52f)
         }
         // Healing orbs restore health when collected.
         for (i in healingOrbs.indices) if (!orbTaken[i]) {
             val bob = .16f * sin(time*3f+i)
-            box(healingOrbs[i][0],.45f+bob,healingOrbs[i][1],.48f,.48f,.48f,.12f,.95f,.42f)
+            sphere(healingOrbs[i][0],.45f+bob,healingOrbs[i][1],.28f,.28f,.28f,.12f,.95f,.42f)
             box(healingOrbs[i][0],.45f+bob,healingOrbs[i][1],.72f,.08f,.08f,.85f,1f,.75f)
         }
         // Treasure chests reward exploration with coins.
@@ -167,7 +173,7 @@ class IslandRenderer : GLSurfaceView.Renderer {
         for (i in enemyHp.indices) if (enemyHp[i] > 0) {
             val bob = .06f*sin(time*5f+i)
             box(enemyX[i],.58f+bob,enemyZ[i],.78f,1.05f,.65f,.35f,.16f,.12f)
-            box(enemyX[i],1.35f+bob,enemyZ[i],.62f,.55f,.62f,.20f,.09f,.075f)
+            sphere(enemyX[i],1.35f+bob,enemyZ[i],.34f,.34f,.34f,.20f,.09f,.075f)
             box(enemyX[i]-.16f,1.43f+bob,enemyZ[i]-.29f,.09f,.09f,.06f,1f,.35f,.08f)
             box(enemyX[i]+.16f,1.43f+bob,enemyZ[i]-.29f,.09f,.09f,.06f,1f,.35f,.08f)
             box(enemyX[i]-.48f,.55f+bob,enemyZ[i],.2f,.65f,.24f,.28f,.12f,.09f)
@@ -259,6 +265,44 @@ class IslandRenderer : GLSurfaceView.Renderer {
                 if (health <= 0) gameOver = true
             }
         }
+    }
+
+
+    private fun sphere(x: Float, y: Float, z: Float, sx: Float, sy: Float, sz: Float, r: Float, g: Float, b: Float) {
+        Matrix.setIdentityM(model, 0)
+        Matrix.translateM(model, 0, x, y, z)
+        Matrix.scaleM(model, 0, sx, sy, sz)
+        Matrix.multiplyMM(mvp, 0, vp, 0, model, 0)
+        GLES20.glUniformMatrix4fv(mvpHandle, 1, false, mvp, 0)
+        GLES20.glUniform4f(color, r, g, b, 1f)
+        sphereMesh.position(0)
+        GLES20.glVertexAttribPointer(position, 3, GLES20.GL_FLOAT, false, 12, sphereMesh)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, sphereVertexCount)
+        cube.position(0)
+        GLES20.glVertexAttribPointer(position, 3, GLES20.GL_FLOAT, false, 12, cube)
+    }
+
+    private fun sphereVertices(longitudes: Int, latitudes: Int): FloatArray {
+        val data = ArrayList<Float>()
+        fun point(lat: Int, lon: Int): FloatArray {
+            val a = Math.PI * lat / latitudes
+            val b = 2.0 * Math.PI * lon / longitudes
+            return floatArrayOf(
+                (sin(a) * cos(b)).toFloat(),
+                cos(a).toFloat(),
+                (sin(a) * sin(b)).toFloat()
+            )
+        }
+        fun add(p: FloatArray) { data.add(p[0]); data.add(p[1]); data.add(p[2]) }
+        for (lat in 0 until latitudes) for (lon in 0 until longitudes) {
+            val p1 = point(lat, lon)
+            val p2 = point(lat + 1, lon)
+            val p3 = point(lat + 1, lon + 1)
+            val p4 = point(lat, lon + 1)
+            add(p1); add(p2); add(p3)
+            add(p1); add(p3); add(p4)
+        }
+        return data.toFloatArray()
     }
 
     private fun box(x:Float,y:Float,z:Float,sx:Float,sy:Float,sz:Float,r:Float,g:Float,b:Float) {
