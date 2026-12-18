@@ -14,7 +14,7 @@ A native Android third-person island adventure built with Kotlin and OpenGL ES 2
 - Left joystick: move.
 - Drag on the right-side open area: rotate the camera.
 - JUMP: jump over obstacles.
-- SPRINT: hold to move faster; stamina regenerates when not sprinting.
+- SPRINT: tap to toggle faster movement; stamina regenerates when sprint is off.
 - ATTACK / USE: attack nearby guardians or interact with nearby relics, chests and healing orbs.
 
 ## Build
