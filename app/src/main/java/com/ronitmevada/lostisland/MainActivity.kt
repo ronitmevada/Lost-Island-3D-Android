@@ -32,7 +32,7 @@ class MainActivity : Activity() {
             setBackgroundColor(0xaa10252a.toInt())
         }
         root.addView(hud, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-        controls = ControlsView { x, z, jump, action ->
+        controls = ControlsView(this) { x, z, jump, action ->
             surface.queueEvent {
                 surface.renderer.moveX = x
                 surface.renderer.moveZ = z
@@ -59,8 +59,8 @@ private class GameSurface(context: android.content.Context) : GLSurfaceView(cont
     }
 }
 
-private class ControlsView(private val input: (Float, Float, Boolean, Boolean) -> Unit) :
-    View(null) {
+private class ControlsView(context: android.content.Context, private val input: (Float, Float, Boolean, Boolean) -> Unit) :
+    View(context) {
     private var stick = false
     private var sx = 0f
     private var sy = 0f
