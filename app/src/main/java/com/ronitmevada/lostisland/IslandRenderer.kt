@@ -8,7 +8,7 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
-import kotlin.math.sin
+import kotlin.math.*
 
 class IslandRenderer : GLSurfaceView.Renderer {
     @Volatile var moveX = 0f
@@ -16,11 +16,19 @@ class IslandRenderer : GLSurfaceView.Renderer {
     @Volatile var jump = false
     @Volatile var action = false
     @Volatile var found = 0
+    @Volatile var health = 100
+    @Volatile var defeated = 0
+    @Volatile var gameWon = false
+    @Volatile var gameOver = false
+
     private var playerX = 0f
-    private var playerZ = 0f
+    private var playerZ = 4f
     private var jumpY = 0f
     private var jumpVelocity = 0f
     private var time = 0f
+    private var attackCooldown = 0f
+    private var hurtCooldown = 0f
+    private var portalUnlocked = false
     private var program = 0
     private var position = 0
     private var color = 0
@@ -33,16 +41,22 @@ class IslandRenderer : GLSurfaceView.Renderer {
     private lateinit var cube: FloatBuffer
     private val relics = arrayOf(floatArrayOf(-7f,-7f), floatArrayOf(7f,-9f), floatArrayOf(10f,3f), floatArrayOf(-10f,5f), floatArrayOf(1f,12f))
     private val taken = BooleanArray(5)
+    private val enemyX = floatArrayOf(-9f, 9f, 0f)
+    private val enemyZ = floatArrayOf(1f, 8f, -10f)
+    private val enemyHp = intArrayOf(3, 3, 4)
+    private val enemyAttack = floatArrayOf(0f, 0f, 0f)
     private var vx = 0
     private var vy = 0
     private var vw = 1
     private var vh = 1
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        GLES20.glClearColor(0.03f, 0.12f, 0.17f, 1f)
+        GLES20.glClearColor(0.025f, 0.09f, 0.13f, 1f)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-        val vs = "attribute vec4 aPosition; uniform mat4 uMvp; void main(){gl_Position=uMvp*aPosition;}"
-        val fs = "precision mediump float; uniform vec4 uColor; void main(){gl_FragColor=uColor;}"
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glCullFace(GLES20.GL_BACK)
+        val vs = "attribute vec4 aPosition; uniform mat4 uMvp; varying vec3 vPos; void main(){vPos=aPosition.xyz;gl_Position=uMvp*aPosition;}"
+        val fs = "precision mediump float; uniform vec4 uColor; varying vec3 vPos; void main(){float light=0.78+0.22*max(0.0,normalize(vec3(-0.45,0.85,0.35)).y);float shade=light*(0.94+0.06*sin(vPos.y*5.0));gl_FragColor=vec4(uColor.rgb*shade,uColor.a);}"
         val v = compile(GLES20.GL_VERTEX_SHADER, vs)
         val f = compile(GLES20.GL_FRAGMENT_SHADER, fs)
         program = GLES20.glCreateProgram()
@@ -52,8 +66,9 @@ class IslandRenderer : GLSurfaceView.Renderer {
         position = GLES20.glGetAttribLocation(program, "aPosition")
         color = GLES20.glGetUniformLocation(program, "uColor")
         mvpHandle = GLES20.glGetUniformLocation(program, "uMvp")
-        cube = ByteBuffer.allocateDirect(vertices().size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-        cube.put(vertices()).position(0)
+        val data = vertices()
+        cube = ByteBuffer.allocateDirect(data.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        cube.put(data).position(0)
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -63,62 +78,153 @@ class IslandRenderer : GLSurfaceView.Renderer {
         } else {
             vw = width; vh = (width / aspect).toInt(); vx = 0; vy = (height - vh) / 2
         }
-        Matrix.perspectiveM(projection, 0, 58f, aspect, .1f, 120f)
+        Matrix.perspectiveM(projection, 0, 62f, aspect, .1f, 150f)
     }
 
     override fun onDrawFrame(gl: GL10?) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glViewport(vx, vy, vw, vh)
-        time += .016f
-        playerX = (playerX + moveX * .12f).coerceIn(-16f, 16f)
-        playerZ = (playerZ - moveZ * .12f).coerceIn(-16f, 16f)
-        if (jump && jumpY <= .01f) jumpVelocity = .24f
-        jump = false
-        jumpY += jumpVelocity
-        jumpVelocity -= .012f
-        if (jumpY < 0f) { jumpY = 0f; jumpVelocity = 0f }
-        if (action) {
-            for (i in relics.indices) if (!taken[i]) {
-                val dx = playerX - relics[i][0]
-                val dz = playerZ - relics[i][1]
-                if (dx*dx + dz*dz < 5f) { taken[i] = true; found++ }
-            }
-            action = false
-        }
-        Matrix.setLookAtM(view, 0, playerX, 5.4f, playerZ + 8.8f, playerX, .5f, playerZ - 1.5f, 0f, 1f, 0f)
+        val dt = .016f
+        time += dt
+        if (!gameWon && !gameOver) updateGame(dt)
+        val camX = playerX - moveX * .7f
+        val camZ = playerZ + 9.5f
+        Matrix.setLookAtM(view, 0, camX, 6.5f + jumpY*.2f, camZ, playerX, .55f+jumpY*.15f, playerZ-1.6f, 0f, 1f, 0f)
         Matrix.multiplyMM(vp, 0, projection, 0, view, 0)
         GLES20.glUseProgram(program)
         GLES20.glEnableVertexAttribArray(position)
         cube.position(0)
         GLES20.glVertexAttribPointer(position, 3, GLES20.GL_FLOAT, false, 12, cube)
 
-        box(0f,-1f,0f,54f,.3f,54f, .08f,.37f,.55f)
-        box(0f,-.35f,0f,39f,.5f,39f, .72f,.61f,.38f)
-        box(0f,-.02f,0f,31f,.15f,31f, .23f,.43f,.22f)
-        for (i in -5..5) box(i*1.1f,.08f,i*2f,1.1f,.09f,1.4f,.48f,.44f,.34f)
-        val trees = arrayOf(floatArrayOf(-12f,-11f),floatArrayOf(-8f,-14f),floatArrayOf(12f,-12f),floatArrayOf(15f,-5f),floatArrayOf(-14f,1f),floatArrayOf(-13f,11f),floatArrayOf(13f,13f),floatArrayOf(7f,15f),floatArrayOf(-4f,15f),floatArrayOf(16f,5f),floatArrayOf(-16f,-5f),floatArrayOf(4f,-15f))
-        for (t in trees) {
-            box(t[0],1f,t[1],.5f,2f,.5f,.32f,.18f,.09f)
-            box(t[0],2.35f,t[1],1.6f,1.4f,1.6f,.10f,.34f,.15f)
-            box(t[0]+.3f,2.7f,t[1]-.2f,1f,1f,1f,.16f,.43f,.18f)
+        // Ocean, layered shoreline and island terrain.
+        box(0f,-1.5f,0f,100f,.5f,100f,.025f,.19f,.27f)
+        box(0f,-.65f,0f,43f,.8f,43f,.65f,.48f,.29f)
+        box(0f,-.18f,0f,37f,.25f,37f,.18f,.34f,.22f)
+        box(0f,-.02f,0f,32f,.12f,32f,.25f,.43f,.24f)
+        // Sand paths and stone stepping sections.
+        for (i in -7..7) box(i*1.05f,.055f, i*1.65f,1.05f,.08f,1.35f,.66f,.55f,.37f)
+        for (i in 0..9) {
+            val waveZ = -17f + i*3.7f
+            box(-17.4f,.02f,waveZ,.35f,.045f,2.4f,.83f,.75f,.52f)
+            box(17.4f,.02f,waveZ,.35f,.045f,2.4f,.83f,.75f,.52f)
         }
-        box(0f,.7f,-13f,6.8f,1.2f,2f,.52f,.48f,.39f)
-        for (x in floatArrayOf(-2.5f,-.85f,.85f,2.5f)) box(x,2.1f,-13f,.5f,3f,.5f,.65f,.59f,.46f)
-        box(0f,3.75f,-13f,7.2f,.4f,1.5f,.57f,.52f,.4f)
-        val rocks = arrayOf(floatArrayOf(-7f,2f),floatArrayOf(8f,7f),floatArrayOf(-5f,10f),floatArrayOf(10f,-4f),floatArrayOf(-10f,-7f))
-        for (r in rocks) box(r[0],.45f,r[1],1.2f,.8f,1f,.37f,.39f,.37f)
+        // Jungle canopy and trunks.
+        val trees = arrayOf(floatArrayOf(-12f,-11f),floatArrayOf(-8f,-14f),floatArrayOf(12f,-12f),floatArrayOf(15f,-5f),floatArrayOf(-14f,1f),floatArrayOf(-13f,11f),floatArrayOf(13f,13f),floatArrayOf(7f,15f),floatArrayOf(-4f,15f),floatArrayOf(16f,5f),floatArrayOf(-16f,-5f),floatArrayOf(4f,-15f),floatArrayOf(-10f,8f),floatArrayOf(10f,-2f),floatArrayOf(4f,9f))
+        for (i in trees.indices) {
+            val t = trees[i]
+            val h = 1.6f + (i%3)*.35f
+            box(t[0],h*.55f,t[1],.38f,h,.38f,.29f,.15f,.075f)
+            box(t[0],h+0.35f,t[1],1.65f,1.35f,1.65f,.075f,.27f,.12f)
+            box(t[0]+.32f,h+.82f,t[1]-.18f,1.05f,1f,1.05f,.12f,.37f,.16f)
+            box(t[0]-.32f,h+.45f,t[1]+.22f,.85f,.85f,.85f,.09f,.32f,.14f)
+        }
+        // Ancient temple, pillars and glowing entrance.
+        box(0f,.7f,-13f,7.4f,1.2f,2.5f,.43f,.39f,.31f)
+        for (x in floatArrayOf(-2.7f,-.9f,.9f,2.7f)) {
+            box(x,2.15f,-13f,.52f,3.1f,.58f,.58f,.52f,.4f)
+            box(x,3.75f,-13f,.72f,.2f,.78f,.68f,.59f,.4f)
+        }
+        box(0f,3.85f,-13f,7.8f,.45f,1.8f,.48f,.43f,.33f)
+        box(0f,1.3f,-11.68f,1.1f,1.5f,.08f,.08f,.55f,.64f)
+        // Rocks, ferns and relic pedestals.
+        val rocks = arrayOf(floatArrayOf(-7f,2f),floatArrayOf(8f,7f),floatArrayOf(-5f,10f),floatArrayOf(10f,-4f),floatArrayOf(-10f,-7f),floatArrayOf(5f,5f),floatArrayOf(-3f,-11f))
+        for (i in rocks.indices) {
+            val r = rocks[i]
+            box(r[0],.42f,r[1],1.2f+(i%2)*.4f,.75f,1f,.34f,.36f,.34f)
+            box(r[0]+.45f,.35f,r[1]+.25f,.55f,.55f,.6f,.29f,.32f,.29f)
+        }
         for (i in relics.indices) if (!taken[i]) {
-            val bob = .15f * sin(time*2f+i)
-            box(relics[i][0],.65f+bob,relics[i][1],.42f,.7f,.42f,1f,.73f,.12f)
-            box(relics[i][0],1.05f+bob,relics[i][1],.14f,.3f,.14f,1f,.92f,.48f)
+            val bob = .18f * sin(time*2.6f+i)
+            val glow = .78f + .22f*sin(time*4f+i)
+            box(relics[i][0],.35f,relics[i][1],.8f,.35f,.8f,.35f,.31f,.22f)
+            box(relics[i][0],.8f+bob,relics[i][1],.36f,.62f,.36f,glow,.68f,.12f)
+            box(relics[i][0],1.2f+bob,relics[i][1],.14f,.3f,.14f,1f,.93f,.52f)
         }
-        box(playerX,.75f+jumpY,playerZ,.6f,.9f,.42f,.13f,.29f,.72f)
-        box(playerX,1.4f+jumpY,playerZ,.45f,.45f,.45f,.76f,.54f,.37f)
-        box(playerX-.38f,.72f+jumpY,playerZ,.2f,.7f,.22f,.1f,.21f,.55f)
-        box(playerX+.38f,.72f+jumpY,playerZ,.2f,.7f,.22f,.1f,.21f,.55f)
-        box(playerX-.16f,.18f+jumpY,playerZ,.2f,.4f,.23f,.15f,.15f,.17f)
-        box(playerX+.16f,.18f+jumpY,playerZ,.2f,.4f,.23f,.15f,.15f,.17f)
+        // Hostile island guardians.
+        for (i in enemyHp.indices) if (enemyHp[i] > 0) {
+            val bob = .06f*sin(time*5f+i)
+            box(enemyX[i],.58f+bob,enemyZ[i],.78f,1.05f,.65f,.35f,.16f,.12f)
+            box(enemyX[i],1.35f+bob,enemyZ[i],.62f,.55f,.62f,.20f,.09f,.075f)
+            box(enemyX[i]-.16f,1.43f+bob,enemyZ[i]-.29f,.09f,.09f,.06f,1f,.35f,.08f)
+            box(enemyX[i]+.16f,1.43f+bob,enemyZ[i]-.29f,.09f,.09f,.06f,1f,.35f,.08f)
+            box(enemyX[i]-.48f,.55f+bob,enemyZ[i],.2f,.65f,.24f,.28f,.12f,.09f)
+            box(enemyX[i]+.48f,.55f+bob,enemyZ[i],.2f,.65f,.24f,.28f,.12f,.09f)
+        }
+        // Exit portal activates after all relics are collected.
+        if (portalUnlocked) {
+            val pulse = .85f + .15f*sin(time*4f)
+            box(0f,1.55f,15f,2.8f,3.2f,.3f,.12f,.65f*pulse,.82f*pulse)
+            box(0f,1.55f,15.18f,1.8f,2.35f,.12f,.04f,.12f,.22f)
+            box(0f,3.25f,15f,3.2f,.25f,.5f,.25f,.78f,.9f)
+        } else {
+            box(0f,.5f,15f,2.4f,1f,.7f,.32f,.31f,.27f)
+        }
+        // Player model with animated legs and a weapon.
+        val stride = if (abs(moveX)+abs(moveZ)>.15f) sin(time*12f)*.12f else 0f
+        box(playerX,.75f+jumpY,playerZ,.62f,.95f,.43f,.10f,.29f,.72f)
+        box(playerX,1.43f+jumpY,playerZ,.48f,.48f,.48f,.78f,.57f,.4f)
+        box(playerX-.39f,.72f+jumpY+stride,playerZ,.2f,.7f,.22f,.08f,.2f,.56f)
+        box(playerX+.39f,.72f+jumpY-stride,playerZ,.2f,.7f,.22f,.08f,.2f,.56f)
+        box(playerX-.16f,.18f+jumpY+stride,playerZ,.22f,.4f,.24f,.13f,.13f,.16f)
+        box(playerX+.16f,.18f+jumpY-stride,playerZ,.22f,.4f,.24f,.13f,.13f,.16f)
+        box(playerX+.42f,1f+jumpY,playerZ-.18f,.12f,.62f,.12f,.64f,.66f,.69f)
         GLES20.glDisableVertexAttribArray(position)
+    }
+
+    private fun updateGame(dt: Float) {
+        attackCooldown = max(0f, attackCooldown-dt)
+        hurtCooldown = max(0f, hurtCooldown-dt)
+        playerX = (playerX + moveX * .105f).coerceIn(-16f,16f)
+        playerZ = (playerZ - moveZ * .105f).coerceIn(-16f,16f)
+        if (jump && jumpY <= .01f) jumpVelocity = .24f
+        jump = false
+        jumpY += jumpVelocity
+        jumpVelocity -= .012f
+        if (jumpY < 0f) { jumpY = 0f; jumpVelocity = 0f }
+
+        if (action) {
+            var hitEnemy = false
+            if (attackCooldown <= 0f) {
+                for (i in enemyHp.indices) if (enemyHp[i] > 0) {
+                    val dx = enemyX[i]-playerX
+                    val dz = enemyZ[i]-playerZ
+                    if (dx*dx+dz*dz < 6.5f) {
+                        enemyHp[i]--
+                        hitEnemy = true
+                        attackCooldown = .42f
+                        if (enemyHp[i] <= 0) defeated++
+                        break
+                    }
+                }
+            }
+            if (!hitEnemy) {
+                for (i in relics.indices) if (!taken[i]) {
+                    val dx = playerX-relics[i][0]
+                    val dz = playerZ-relics[i][1]
+                    if (dx*dx+dz*dz < 5f) { taken[i]=true; found++ }
+                }
+                if (found == relics.size) portalUnlocked = true
+                if (portalUnlocked && playerZ > 12f && abs(playerX)<2.2f) gameWon = true
+            }
+            action = false
+        }
+
+        for (i in enemyHp.indices) if (enemyHp[i] > 0) {
+            val dx = playerX-enemyX[i]
+            val dz = playerZ-enemyZ[i]
+            val distance = sqrt(dx*dx+dz*dz)
+            if (distance > 1.45f && distance < 13f) {
+                enemyX[i] += dx/distance*.025f
+                enemyZ[i] += dz/distance*.025f
+            }
+            enemyAttack[i] = max(0f,enemyAttack[i]-dt)
+            if (distance < 1.45f && enemyAttack[i] <= 0f && hurtCooldown <= 0f) {
+                health = (health-8).coerceAtLeast(0)
+                enemyAttack[i] = 1.1f
+                hurtCooldown = .5f
+                if (health <= 0) gameOver = true
+            }
+        }
     }
 
     private fun box(x:Float,y:Float,z:Float,sx:Float,sy:Float,sz:Float,r:Float,g:Float,b:Float) {
@@ -132,18 +238,18 @@ class IslandRenderer : GLSurfaceView.Renderer {
     }
 
     private fun compile(type:Int, source:String):Int {
-        val shader = GLES20.glCreateShader(type)
+        val shader=GLES20.glCreateShader(type)
         GLES20.glShaderSource(shader,source)
         GLES20.glCompileShader(shader)
         return shader
     }
 
-    private fun vertices() = floatArrayOf(
-        -.5f,-.5f,.5f, .5f,-.5f,.5f, .5f,.5f,.5f, -.5f,-.5f,.5f, .5f,.5f,.5f, -.5f,.5f,.5f,
-        .5f,-.5f,-.5f, -.5f,-.5f,-.5f, -.5f,.5f,-.5f, .5f,-.5f,-.5f, -.5f,.5f,-.5f, .5f,.5f,-.5f,
-        -.5f,-.5f,-.5f, -.5f,-.5f,.5f, -.5f,.5f,.5f, -.5f,-.5f,-.5f, -.5f,.5f,.5f, -.5f,.5f,-.5f,
-        .5f,-.5f,.5f, .5f,-.5f,-.5f, .5f,.5f,-.5f, .5f,-.5f,.5f, .5f,.5f,-.5f, .5f,.5f,.5f,
-        -.5f,.5f,.5f, .5f,.5f,.5f, .5f,.5f,-.5f, -.5f,.5f,.5f, .5f,.5f,-.5f, -.5f,.5f,-.5f,
-        -.5f,-.5f,-.5f, .5f,-.5f,-.5f, .5f,-.5f,.5f, -.5f,-.5f,-.5f, .5f,-.5f,.5f, -.5f,-.5f,.5f
+    private fun vertices()=floatArrayOf(
+        -.5f,-.5f,.5f,.5f,-.5f,.5f,.5f,.5f,.5f, -.5f,-.5f,.5f,.5f,.5f,.5f,-.5f,.5f,.5f,
+        .5f,-.5f,-.5f,-.5f,-.5f,-.5f,-.5f,.5f,-.5f, .5f,-.5f,-.5f,-.5f,.5f,-.5f,.5f,.5f,-.5f,
+        -.5f,-.5f,-.5f,-.5f,-.5f,.5f,-.5f,.5f,.5f, -.5f,-.5f,-.5f,-.5f,.5f,.5f,-.5f,.5f,-.5f,
+        .5f,-.5f,.5f,.5f,-.5f,-.5f,.5f,.5f,-.5f, .5f,-.5f,.5f,.5f,.5f,-.5f,.5f,.5f,.5f,
+        -.5f,.5f,.5f,.5f,.5f,.5f,.5f,.5f,-.5f, -.5f,.5f,.5f,.5f,.5f,-.5f,-.5f,.5f,-.5f,
+        -.5f,-.5f,-.5f,.5f,-.5f,-.5f,.5f,-.5f,.5f, -.5f,-.5f,-.5f,.5f,-.5f,.5f,-.5f,-.5f,.5f
     )
 }
