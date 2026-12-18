@@ -3,6 +3,8 @@ package com.ronitmevada.lostisland
 import android.app.Activity
 import android.opengl.GLSurfaceView
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -14,6 +16,21 @@ class MainActivity : Activity() {
     private lateinit var surface: GameSurface
     private lateinit var hud: TextView
     private lateinit var controls: ControlsView
+    private val handler = Handler(Looper.getMainLooper())
+    private val refreshHud = object : Runnable {
+        override fun run() {
+            if (!::surface.isInitialized || !::hud.isInitialized) return
+            val game = surface.renderer
+            val objective = when {
+                game.gameWon -> "ISLAND ESCAPED!  •  YOU WIN"
+                game.gameOver -> "YOU WERE DEFEATED  •  RESTART THE GAME"
+                game.found >= 5 -> "Reach the glowing portal at the north beach"
+                else -> "Find the 5 ancient relics  •  Defeat the guardians"
+            }
+            hud.text = "LOST ISLAND  •  HP ${game.health}%  •  RELICS ${game.found}/5  •  GUARDIANS ${game.defeated}/3\n$objective"
+            handler.postDelayed(this, 350)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,11 +42,12 @@ class MainActivity : Activity() {
         val root = FrameLayout(this)
         root.addView(surface)
         hud = TextView(this).apply {
-            text = "LOST ISLAND  •  Find the 5 relics"
-            textSize = 16f
+            text = "LOST ISLAND  •  HP 100%  •  RELICS 0/5  •  GUARDIANS 0/3\nExplore the island, fight guardians and escape."
+            textSize = 13f
             setTextColor(0xffffffff.toInt())
-            setPadding(24, 16, 24, 16)
-            setBackgroundColor(0xaa10252a.toInt())
+            setPadding(22, 14, 22, 14)
+            setBackgroundColor(0xcc10252a.toInt())
+            gravity = Gravity.CENTER
         }
         root.addView(hud, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         controls = ControlsView(this) { x, z, jump, action ->
@@ -39,14 +57,28 @@ class MainActivity : Activity() {
                 if (jump) surface.renderer.jump = true
                 if (action) surface.renderer.action = true
             }
-            hud.text = "LOST ISLAND  •  Relics: ${surface.renderer.found} / 5"
         }
         root.addView(controls)
         setContentView(root)
+        handler.post(refreshHud)
     }
 
-    override fun onPause() { super.onPause(); surface.onPause() }
-    override fun onResume() { super.onResume(); surface.onResume() }
+    override fun onPause() {
+        handler.removeCallbacks(refreshHud)
+        super.onPause()
+        surface.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        surface.onResume()
+        handler.post(refreshHud)
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(refreshHud)
+        super.onDestroy()
+    }
 }
 
 private class GameSurface(context: android.content.Context) : GLSurfaceView(context) {
@@ -81,9 +113,9 @@ private class ControlsView(context: android.content.Context, private val input: 
         canvas.drawCircle(left + gw - 100f, height - 105f, 47f, p)
         canvas.drawCircle(left + gw - 205f, height - 82f, 34f, p)
         p.color = android.graphics.Color.WHITE
-        p.textSize = 15f
+        p.textSize = 13f
         p.textAlign = android.graphics.Paint.Align.CENTER
-        canvas.drawText("ACTION", left + gw - 100f, height - 99f, p)
+        canvas.drawText("ATTACK / USE", left + gw - 100f, height - 99f, p)
         canvas.drawText("JUMP", left + gw - 205f, height - 76f, p)
     }
 
