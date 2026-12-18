@@ -299,8 +299,8 @@ class IslandRenderer : GLSurfaceView.Renderer {
             val p2 = point(lat + 1, lon)
             val p3 = point(lat + 1, lon + 1)
             val p4 = point(lat, lon + 1)
-            add(p1); add(p2); add(p3)
-            add(p1); add(p3); add(p4)
+            add(p1); add(p3); add(p2)
+            add(p1); add(p4); add(p3)
         }
         return data.toFloatArray()
     }
