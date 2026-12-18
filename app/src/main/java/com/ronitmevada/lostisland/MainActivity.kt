@@ -148,8 +148,8 @@ private class ControlsView(
                     }
                     x > gw - 155f -> input(0f, 0f, false, true, sprinting, 0f)
                     x in (gw - 330f)..(gw - 235f) -> {
-                        sprinting = true
-                        input(0f, 0f, false, false, true, 0f)
+                        sprinting = !sprinting
+                        input(0f, 0f, false, false, sprinting, 0f)
                     }
                     x in (gw - 235f)..(gw - 175f) -> input(0f, 0f, true, false, sprinting, 0f)
                     x > gw * .48f -> {
@@ -174,10 +174,9 @@ private class ControlsView(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 stick = false
                 cameraDrag = false
-                sprinting = false
                 dx = 0f
                 dy = 0f
-                input(0f, 0f, false, false, false, 0f)
+                input(0f, 0f, false, false, sprinting, 0f)
                 invalidate()
                 return true
             }
