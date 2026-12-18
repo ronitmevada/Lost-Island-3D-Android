@@ -20,9 +20,14 @@ class IslandRenderer : GLSurfaceView.Renderer {
     @Volatile var defeated = 0
     @Volatile var gameWon = false
     @Volatile var gameOver = false
+    @Volatile var sprint = false
+    @Volatile var cameraTurn = 0f
+    @Volatile var stamina = 100
+    @Volatile var coins = 0
 
     private var playerX = 0f
     private var playerZ = 4f
+    private var cameraAngle = 0f
     private var jumpY = 0f
     private var jumpVelocity = 0f
     private var time = 0f
@@ -39,12 +44,16 @@ class IslandRenderer : GLSurfaceView.Renderer {
     private val vp = FloatArray(16)
     private val mvp = FloatArray(16)
     private lateinit var cube: FloatBuffer
-    private val relics = arrayOf(floatArrayOf(-7f,-7f), floatArrayOf(7f,-9f), floatArrayOf(10f,3f), floatArrayOf(-10f,5f), floatArrayOf(1f,12f))
-    private val taken = BooleanArray(5)
-    private val enemyX = floatArrayOf(-9f, 9f, 0f)
-    private val enemyZ = floatArrayOf(1f, 8f, -10f)
-    private val enemyHp = intArrayOf(3, 3, 4)
-    private val enemyAttack = floatArrayOf(0f, 0f, 0f)
+    private val relics = arrayOf(floatArrayOf(-7f,-7f), floatArrayOf(7f,-9f), floatArrayOf(10f,3f), floatArrayOf(-10f,5f), floatArrayOf(1f,12f), floatArrayOf(-3f,6f), floatArrayOf(6f,-2f), floatArrayOf(-11f,-2f))
+    private val taken = BooleanArray(relics.size)
+    private val enemyX = floatArrayOf(-9f, 9f, 0f, 12f)
+    private val enemyZ = floatArrayOf(1f, 8f, -10f, -7f)
+    private val enemyHp = intArrayOf(3, 3, 4, 3)
+    private val enemyAttack = FloatArray(enemyHp.size)
+    private val healingOrbs = arrayOf(floatArrayOf(-12f,-10f), floatArrayOf(11f,10f), floatArrayOf(0f,7f))
+    private val orbTaken = BooleanArray(healingOrbs.size)
+    private val treasure = arrayOf(floatArrayOf(-5f,-13f), floatArrayOf(13f,2f), floatArrayOf(-13f,7f))
+    private val chestTaken = BooleanArray(treasure.size)
     private var vx = 0
     private var vy = 0
     private var vw = 1
@@ -87,9 +96,11 @@ class IslandRenderer : GLSurfaceView.Renderer {
         val dt = .016f
         time += dt
         if (!gameWon && !gameOver) updateGame(dt)
-        val camX = playerX - moveX * .7f
-        val camZ = playerZ + 9.5f
-        Matrix.setLookAtM(view, 0, camX, 6.5f + jumpY*.2f, camZ, playerX, .55f+jumpY*.15f, playerZ-1.6f, 0f, 1f, 0f)
+        cameraAngle += cameraTurn * .045f
+        cameraTurn = 0f
+        val camX = playerX - sin(cameraAngle) * 10.5f
+        val camZ = playerZ + cos(cameraAngle) * 10.5f
+        Matrix.setLookAtM(view, 0, camX, 6.7f + jumpY*.2f, camZ, playerX, .65f+jumpY*.15f, playerZ, 0f, 1f, 0f)
         Matrix.multiplyMM(vp, 0, projection, 0, view, 0)
         GLES20.glUseProgram(program)
         GLES20.glEnableVertexAttribArray(position)
@@ -140,6 +151,18 @@ class IslandRenderer : GLSurfaceView.Renderer {
             box(relics[i][0],.8f+bob,relics[i][1],.36f,.62f,.36f,glow,.68f,.12f)
             box(relics[i][0],1.2f+bob,relics[i][1],.14f,.3f,.14f,1f,.93f,.52f)
         }
+        // Healing orbs restore health when collected.
+        for (i in healingOrbs.indices) if (!orbTaken[i]) {
+            val bob = .16f * sin(time*3f+i)
+            box(healingOrbs[i][0],.45f+bob,healingOrbs[i][1],.48f,.48f,.48f,.12f,.95f,.42f)
+            box(healingOrbs[i][0],.45f+bob,healingOrbs[i][1],.72f,.08f,.08f,.85f,1f,.75f)
+        }
+        // Treasure chests reward exploration with coins.
+        for (i in treasure.indices) if (!chestTaken[i]) {
+            box(treasure[i][0],.38f,treasure[i][1],.95f,.68f,.72f,.38f,.16f,.055f)
+            box(treasure[i][0],.75f,treasure[i][1],1f,.14f,.76f,.72f,.48f,.12f)
+            box(treasure[i][0],.65f,treasure[i][1]-.39f,.16f,.24f,.08f,.95f,.78f,.25f)
+        }
         // Hostile island guardians.
         for (i in enemyHp.indices) if (enemyHp[i] > 0) {
             val bob = .06f*sin(time*5f+i)
@@ -174,8 +197,11 @@ class IslandRenderer : GLSurfaceView.Renderer {
     private fun updateGame(dt: Float) {
         attackCooldown = max(0f, attackCooldown-dt)
         hurtCooldown = max(0f, hurtCooldown-dt)
-        playerX = (playerX + moveX * .105f).coerceIn(-16f,16f)
-        playerZ = (playerZ - moveZ * .105f).coerceIn(-16f,16f)
+        val running = sprint && stamina > 0 && (abs(moveX)+abs(moveZ) > .08f)
+        val speed = if (running) .16f else .105f
+        playerX = (playerX + moveX * speed).coerceIn(-16f,16f)
+        playerZ = (playerZ - moveZ * speed).coerceIn(-16f,16f)
+        stamina = if (running) (stamina-1).coerceAtLeast(0) else (stamina+1).coerceAtMost(100)
         if (jump && jumpY <= .01f) jumpVelocity = .24f
         jump = false
         jumpY += jumpVelocity
@@ -203,7 +229,15 @@ class IslandRenderer : GLSurfaceView.Renderer {
                     val dz = playerZ-relics[i][1]
                     if (dx*dx+dz*dz < 5f) { taken[i]=true; found++ }
                 }
-                if (found == relics.size) portalUnlocked = true
+                for (i in healingOrbs.indices) if (!orbTaken[i]) {
+                    val dx = playerX-healingOrbs[i][0]; val dz = playerZ-healingOrbs[i][1]
+                    if (dx*dx+dz*dz < 4f) { orbTaken[i]=true; health=(health+25).coerceAtMost(100) }
+                }
+                for (i in treasure.indices) if (!chestTaken[i]) {
+                    val dx = playerX-treasure[i][0]; val dz = playerZ-treasure[i][1]
+                    if (dx*dx+dz*dz < 4f) { chestTaken[i]=true; coins += 25 }
+                }
+                if (found == relics.size && defeated == enemyHp.size) portalUnlocked = true
                 if (portalUnlocked && playerZ > 12f && abs(playerX)<2.2f) gameWon = true
             }
             action = false
