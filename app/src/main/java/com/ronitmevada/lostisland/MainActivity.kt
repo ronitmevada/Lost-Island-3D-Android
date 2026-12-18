@@ -24,10 +24,10 @@ class MainActivity : Activity() {
             val objective = when {
                 game.gameWon -> "ISLAND ESCAPED!  •  YOU WIN"
                 game.gameOver -> "YOU WERE DEFEATED  •  RESTART THE GAME"
-                game.found >= 5 -> "Reach the glowing portal at the north beach"
-                else -> "Find the 5 ancient relics  •  Defeat the guardians"
+                game.found >= 8 && game.defeated >= 4 -> "Reach the glowing portal at the north beach"
+                else -> "Collect 8 relics • Defeat 4 guardians • Find treasure and healing orbs"
             }
-            hud.text = "LOST ISLAND  •  HP ${game.health}%  •  RELICS ${game.found}/5  •  GUARDIANS ${game.defeated}/3\n$objective"
+            hud.text = "LOST ISLAND  •  HP ${game.health}%  •  STAMINA ${game.stamina}%  •  GOLD ${game.coins}\nRELICS ${game.found}/8  •  GUARDIANS ${game.defeated}/4\n$objective"
             handler.postDelayed(this, 350)
         }
     }
@@ -50,12 +50,12 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         root.addView(hud, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-        controls = ControlsView(this) { x, z, jump, action ->
+        controls = ControlsView(this) { x, z, jump, action, sprint, cameraTurn ->
             surface.queueEvent {
                 surface.renderer.moveX = x
                 surface.renderer.moveZ = z
                 if (jump) surface.renderer.jump = true
-                if (action) surface.renderer.action = true
+                if (action) surface.renderer.action = true\n                surface.renderer.sprint = sprint\n                surface.renderer.cameraTurn = cameraTurn
             }
         }
         root.addView(controls)
@@ -91,7 +91,7 @@ private class GameSurface(context: android.content.Context) : GLSurfaceView(cont
     }
 }
 
-private class ControlsView(context: android.content.Context, private val input: (Float, Float, Boolean, Boolean) -> Unit) :
+private class ControlsView(context: android.content.Context, private val input: (Float, Float, Boolean, Boolean, Boolean, Float) -> Unit) :
     View(context) {
     private var stick = false
     private var sx = 0f
@@ -111,12 +111,12 @@ private class ControlsView(context: android.content.Context, private val input: 
         canvas.drawCircle(baseX + dx * 38f, baseY + dy * 38f, 26f, p)
         p.color = 0x8879d6b3.toInt()
         canvas.drawCircle(left + gw - 100f, height - 105f, 47f, p)
-        canvas.drawCircle(left + gw - 205f, height - 82f, 34f, p)
+        p.color = if (sprinting) 0xffe6a23c.toInt() else 0x8879d6b3.toInt()\n        canvas.drawCircle(left + gw - 285f, height - 105f, 39f, p)\n        p.color = 0x8879b8e8.toInt()\n        canvas.drawCircle(left + gw - 205f, height - 82f, 34f, p)
         p.color = android.graphics.Color.WHITE
         p.textSize = 13f
         p.textAlign = android.graphics.Paint.Align.CENTER
         canvas.drawText("ATTACK / USE", left + gw - 100f, height - 99f, p)
-        canvas.drawText("JUMP", left + gw - 205f, height - 76f, p)
+        canvas.drawText("SPRINT", left + gw - 285f, height - 99f, p)\n        canvas.drawText("JUMP", left + gw - 205f, height - 76f, p)\n        p.textSize = 11f\n        canvas.drawText("DRAG TO LOOK", left + gw * .60f, height - 24f, p)
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -136,7 +136,7 @@ private class ControlsView(context: android.content.Context, private val input: 
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if (stick) updateStick(e.x, e.y)
+                if (stick) updateStick(e.x, e.y)\n                if (cameraDrag) { val turn = (e.x-lastCameraX)/45f; lastCameraX=e.x; input(0f,0f,false,false,sprinting,turn) }
                 invalidate()
                 return true
             }
@@ -144,7 +144,7 @@ private class ControlsView(context: android.content.Context, private val input: 
                 stick = false
                 dx = 0f
                 dy = 0f
-                input(0f, 0f, false, false)
+                input(0f, 0f, false, false, false, 0f)
                 invalidate()
                 return true
             }
@@ -155,6 +155,6 @@ private class ControlsView(context: android.content.Context, private val input: 
     private fun updateStick(x: Float, y: Float) {
         dx = ((x - sx) / 58f).coerceIn(-1f, 1f)
         dy = ((y - sy) / 58f).coerceIn(-1f, 1f)
-        input(dx, dy, false, false)
+        input(dx, dy, false, false, sprinting, 0f)
     }
 }
