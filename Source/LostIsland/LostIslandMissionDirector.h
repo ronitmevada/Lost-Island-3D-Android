@@ -10,6 +10,7 @@ class LOSTISLAND_API ALostIslandMissionDirector : public AActor
     GENERATED_BODY()
 public:
     ALostIslandMissionDirector();
+    virtual void Tick(float DeltaSeconds) override;
     UPROPERTY(EditAnywhere, Category="Mission") TSubclassOf<ALostIslandEnemy> EnemyClass;
     UPROPERTY(EditAnywhere, Category="Mission", meta=(ClampMin="1",ClampMax="30")) int32 EnemiesToSpawn=8;
     UPROPERTY(EditAnywhere, Category="Mission") float SpawnRadius=6500.f;
