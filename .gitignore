@@ -3,3 +3,12 @@
 /local.properties
 **/build/
 .DS_Store
+
+# Unreal Engine generated files
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+*.sln
+*.xcodeproj
