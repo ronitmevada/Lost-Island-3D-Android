@@ -3,8 +3,8 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PostProcessComponent.h"
-#include "Engine/SkyAtmosphere.h"
-#include "Engine/VolumetricCloudComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/VolumetricCloudComponent.h"
 #include "Components/SceneComponent.h"
 
 ALostIslandEnvironment::ALostIslandEnvironment()
