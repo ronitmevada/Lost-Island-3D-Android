@@ -37,7 +37,7 @@ class MainActivity : Activity() {
         override fun run() {
             if (!::surface.isInitialized) return
             val game = surface.renderer
-            if (game.visibility == View.VISIBLE) {
+            if (surface.visibility == View.VISIBLE) {
                 hud.text = "HP ${game.health}%     STAMINA ${game.stamina}%     SCORE ${game.score}\n" +
                     "AMMO ${game.ammo}/${game.reserveAmmo}     RELICS ${game.found}/8     GUARDIANS ${game.defeated}/4"
                 if ((game.gameOver || game.gameWon) && !gameFinishedOverlay) showEndScreen(game.gameWon)
