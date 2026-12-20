@@ -1,26 +1,33 @@
-# Lost Island - Unreal Engine 5
+# Lost Island: Operation Last Light — Unreal Engine 5
 
-This is the Unreal Engine 5 migration foundation for **Lost Island: Operation Last Light**. It lives on the `unreal-engine-5` branch so the existing Kotlin/OpenGL Android prototype on `main` remains untouched.
+This branch contains the Unreal Engine 5 C++ foundation for the game. The original Kotlin/OpenGL Android prototype remains untouched on `main`.
 
-## Open the project
-1. Install Unreal Engine 5.5 or a compatible UE5 release with Android support.
-2. Clone this repository and switch to `unreal-engine-5`.
-3. Open `LostIsland.uproject`. Allow Unreal to generate project files and compile the C++ module.
-4. Package for Android ARM64 after installing/configuring the Android toolchain required by your UE version.
+## Current foundation
+- Third-person character, camera, movement, sprint and jump.
+- Hitscan shooting, health, ammunition, reload and score values exposed to Blueprints.
+- Runtime-generated island terrain with layered height noise, a coastal shelf, hill/mountain shaping and vertex masks.
+- Instanced vegetation blockout with separate trunk and canopy meshes.
+- Mission/enemy C++ foundation from the earlier migration.
+- Android ARM64 / Vulkan project settings.
 
-## Included C++ foundation
-- Third-person character with spring-arm camera and movement.
-- Walk, sprint, jump, mouse look and keyboard movement.
-- Hitscan weapon, damage application, magazine/reserve ammo and reload.
-- Health and score values exposed to Blueprints.
-- Android ARM64/Vulkan project settings and high-end renderer defaults.
+## Visual upgrade in this branch
+The island generator now exposes terrain, sand and rock material slots; supports vertex-color masks; uses layered noise for more organic terrain; and separates trunks and canopy instances. Assign authored PBR materials and suitable foliage meshes to the actor in Unreal Editor. The default engine renderer config is intended for high-end desktop preview (Lumen GI/reflections, Virtual Shadow Maps, distance fields and post-processing).
 
-## Important status
-This is a **playable-code foundation**, not a finished photorealistic game. It does not yet include a finished island map, licensed environment/character/weapon assets, animations, enemy AI, mission UI, save system, audio, or mobile touch HUD. Those require Unreal Editor content creation and testing on target Android hardware. Nanite/Lumen/Virtual Shadow Maps and high-end post processing must be profiled and selectively reduced for mobile; a desktop-quality UE5 scene cannot simply be assumed to run well on phones.
+## Important performance note
+This is **not yet an ultra-realistic finished game** and no packaged APK is included. High-end UE5 rendering features are not automatically suitable for every Android device. Create and profile separate device profiles: use baked/static lighting or a cheaper mobile lighting path, lower shadow quality, reduce foliage density and mesh complexity, use texture streaming, and test sustained thermals on actual target phones. Do not assume Lumen, Nanite, or Virtual Shadow Maps will run acceptably on mobile.
 
-## Planned production stages
-1. Build a large World Partition island with sculpted terrain, foliage, beaches, cliffs, caves and settlements.
-2. Add PBR materials, realistic lighting, weather, water and optimized mobile rendering.
-3. Add animated player/enemy characters, enemy AI, weapon models, recoil, hit reactions and sound.
-4. Create title, story, campaign/level selection, armoury/upgrades, settings, leaderboard and mission result screens.
-5. Add mobile touch controls, save progression, performance tiers and Android packaging.
+## Required Unreal Editor work
+1. Install Unreal Engine 5.5 with the Android toolchain configured.
+2. Open `LostIsland.uproject` and compile the C++ module.
+3. Create a level and place `ALostIslandIsland` and `ALostIslandMissionDirector`.
+4. Assign a layered terrain material to the island. Use vertex color / vertex alpha to blend sand, grass and rock PBR layers. Assign authored trunk and canopy static meshes, then tune density and scale.
+5. Create a sky atmosphere, skylight, directional sun, volumetric clouds/fog, ocean/water body, landscape decals and rock/cliff meshes.
+6. Add high-quality human/enemy/weapon meshes, skeletons, animations, physical materials, VFX and spatial audio.
+7. Build the title, campaign, armoury, mission HUD, settings, pause, result and save/progression UI in UMG.
+8. Add mobile touch controls and Android performance tiers; package ARM64 and test on real devices.
+
+## Art direction target
+Tropical survival shooter with a grounded cinematic look: humid coastal atmosphere, pale wet sand, dense layered jungle, exposed dark rock, distant haze, high-contrast late-afternoon sun, physically based roughness/normal maps, authored foliage silhouettes and environmental storytelling. Use only assets with suitable licenses.
+
+## Build status
+The C++ and config changes in this commit have **not** been compiled or opened in Unreal Editor in this environment. Treat this as an upgraded source foundation pending editor compile, visual setup, QA and Android packaging.
