@@ -18,6 +18,7 @@ class LOSTISLAND_API ALostIslandEnvironment : public AActor
     GENERATED_BODY()
 public:
     ALostIslandEnvironment();
+    virtual void OnConstruction(const FTransform& Transform) override;
 
     UPROPERTY(VisibleAnywhere, Category="Environment") TObjectPtr<USceneComponent> SceneRoot;
     UPROPERTY(VisibleAnywhere, Category="Environment") TObjectPtr<UDirectionalLightComponent> Sun;
