@@ -91,6 +91,7 @@ void ALostIslandCharacter::FireWeapon()
     --AmmoInMagazine;
     FVector EyeLocation;
     FRotator EyeRotation;
+    if (!Controller) return;
     Controller->GetPlayerViewPoint(EyeLocation, EyeRotation);
     const FVector End = EyeLocation + EyeRotation.Vector() * WeaponRange;
     FHitResult Hit;
