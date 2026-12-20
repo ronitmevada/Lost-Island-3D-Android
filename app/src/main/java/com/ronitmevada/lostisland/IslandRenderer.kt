@@ -24,6 +24,14 @@ class IslandRenderer : GLSurfaceView.Renderer {
     @Volatile var cameraTurn = 0f
     @Volatile var stamina = 100
     @Volatile var coins = 0
+    @Volatile var ammo = 30
+    @Volatile var reserveAmmo = 120
+    @Volatile var score = 0
+    @Volatile var weaponDamage = 1
+    @Volatile var difficulty = 1
+    @Volatile var currentLevel = 1
+    private var reloadTimer = 0f
+    private var shotCooldown = 0f
 
     private var playerX = 0f
     private var playerZ = 4f
@@ -115,15 +123,25 @@ class IslandRenderer : GLSurfaceView.Renderer {
 
         // Ocean, layered shoreline and island terrain.
         box(0f,-1.5f,0f,100f,.5f,100f,.025f,.19f,.27f)
-        box(0f,-.65f,0f,43f,.8f,43f,.65f,.48f,.29f)
-        box(0f,-.18f,0f,37f,.25f,37f,.18f,.34f,.22f)
-        box(0f,-.02f,0f,32f,.12f,32f,.25f,.43f,.24f)
+        box(0f,-.65f,0f,88f,.8f,88f,.65f,.48f,.29f)
+        box(0f,-.18f,0f,80f,.25f,80f,.18f,.34f,.22f)
+        box(0f,-.02f,0f,72f,.12f,72f,.25f,.43f,.24f)
         // Sand paths and stone stepping sections.
         for (i in -7..7) box(i*1.05f,.055f, i*1.65f,1.05f,.08f,1.35f,.66f,.55f,.37f)
         for (i in 0..9) {
             val waveZ = -17f + i*3.7f
             box(-17.4f,.02f,waveZ,.35f,.045f,2.4f,.83f,.75f,.52f)
             box(17.4f,.02f,waveZ,.35f,.045f,2.4f,.83f,.75f,.52f)
+        }
+        // Distant forest belt expands the playable world beyond the central ruins.
+        for (i in 0 until 54) {
+            val a = i * 2.399f
+            val radius = 22f + (i % 5) * 2.8f
+            val tx = cos(a) * radius
+            val tz = sin(a) * radius
+            box(tx,1.05f,tz,.42f,2.1f,.42f,.25f,.13f,.065f)
+            sphere(tx,2.35f,tz,1.35f,1.55f,1.35f,.055f,.22f,.105f)
+            sphere(tx+.35f,3.0f,tz-.18f,.9f,1.0f,.9f,.08f,.30f,.13f)
         }
         // Jungle canopy and trunks.
         val trees = arrayOf(floatArrayOf(-12f,-11f),floatArrayOf(-8f,-14f),floatArrayOf(12f,-12f),floatArrayOf(15f,-5f),floatArrayOf(-14f,1f),floatArrayOf(-13f,11f),floatArrayOf(13f,13f),floatArrayOf(7f,15f),floatArrayOf(-4f,15f),floatArrayOf(16f,5f),floatArrayOf(-16f,-5f),floatArrayOf(4f,-15f),floatArrayOf(-10f,8f),floatArrayOf(10f,-2f),floatArrayOf(4f,9f))
@@ -197,16 +215,23 @@ class IslandRenderer : GLSurfaceView.Renderer {
         box(playerX-.16f,.18f+jumpY+stride,playerZ,.22f,.4f,.24f,.13f,.13f,.16f)
         box(playerX+.16f,.18f+jumpY-stride,playerZ,.22f,.4f,.24f,.13f,.13f,.16f)
         box(playerX+.42f,1f+jumpY,playerZ-.18f,.12f,.62f,.12f,.64f,.66f,.69f)
+        box(playerX+.58f,.95f+jumpY,playerZ-.55f,.18f,.18f,.92f,.12f,.14f,.16f)
+        box(playerX+.58f,.84f+jumpY,playerZ-.62f,.22f,.12f,.28f,.08f,.09f,.10f)
         GLES20.glDisableVertexAttribArray(position)
     }
 
     private fun updateGame(dt: Float) {
         attackCooldown = max(0f, attackCooldown-dt)
+        shotCooldown = max(0f, shotCooldown-dt)
         hurtCooldown = max(0f, hurtCooldown-dt)
+        if (reloadTimer > 0f) {
+            reloadTimer -= dt
+            if (reloadTimer <= 0f) { val load = min(30-ammo, reserveAmmo); ammo += load; reserveAmmo -= load }
+        }
         val running = sprint && stamina > 0 && (abs(moveX)+abs(moveZ) > .08f)
         val speed = if (running) .16f else .105f
-        playerX = (playerX + moveX * speed).coerceIn(-16f,16f)
-        playerZ = (playerZ - moveZ * speed).coerceIn(-16f,16f)
+        playerX = (playerX + moveX * speed).coerceIn(-40f,40f)
+        playerZ = (playerZ - moveZ * speed).coerceIn(-40f,40f)
         stamina = if (running) (stamina-1).coerceAtLeast(0) else (stamina+1).coerceAtMost(100)
         if (jump && jumpY <= .01f) jumpVelocity = .24f
         jump = false
@@ -216,18 +241,27 @@ class IslandRenderer : GLSurfaceView.Renderer {
 
         if (action) {
             var hitEnemy = false
-            if (attackCooldown <= 0f) {
-                for (i in enemyHp.indices) if (enemyHp[i] > 0) {
-                    val dx = enemyX[i]-playerX
-                    val dz = enemyZ[i]-playerZ
-                    if (dx*dx+dz*dz < 6.5f) {
-                        enemyHp[i]--
-                        hitEnemy = true
-                        attackCooldown = .42f
-                        if (enemyHp[i] <= 0) defeated++
-                        break
+            if (shotCooldown <= 0f && reloadTimer <= 0f) {
+                if (ammo > 0) {
+                    ammo--
+                    shotCooldown = .22f
+                    for (i in enemyHp.indices) if (enemyHp[i] > 0) {
+                        val dx = enemyX[i]-playerX
+                        val dz = enemyZ[i]-playerZ
+                        val distance2 = dx*dx+dz*dz
+                        val distance = sqrt(distance2)
+                        val facingX = -sin(cameraAngle)
+                        val facingZ = cos(cameraAngle)
+                        val dot = if (distance > .001f) (dx*facingX + dz*facingZ)/distance else 1f
+                        if (distance2 < 400f && dot > .12f) {
+                            enemyHp[i] = (enemyHp[i]-weaponDamage).coerceAtLeast(0)
+                            hitEnemy = true
+                            score += 100
+                            if (enemyHp[i] <= 0) { defeated++; score += 350; coins += 10 }
+                            break
+                        }
                     }
-                }
+                } else if (reserveAmmo > 0) reloadTimer = 1.5f
             }
             if (!hitEnemy) {
                 for (i in relics.indices) if (!taken[i]) {
@@ -259,7 +293,8 @@ class IslandRenderer : GLSurfaceView.Renderer {
             }
             enemyAttack[i] = max(0f,enemyAttack[i]-dt)
             if (distance < 1.45f && enemyAttack[i] <= 0f && hurtCooldown <= 0f) {
-                health = (health-8).coerceAtLeast(0)
+                val damage = when (difficulty) { 0 -> 4; 2 -> 13; else -> 8 }
+                health = (health-damage).coerceAtLeast(0)
                 enemyAttack[i] = 1.1f
                 hurtCooldown = .5f
                 if (health <= 0) gameOver = true
@@ -267,6 +302,25 @@ class IslandRenderer : GLSurfaceView.Renderer {
         }
     }
 
+
+    fun resetGame(level: Int, savedDamage: Int, selectedDifficulty: Int) {
+        currentLevel = level.coerceIn(1, 3)
+        difficulty = selectedDifficulty.coerceIn(0, 2)
+        weaponDamage = savedDamage.coerceIn(1, 4)
+        playerX = 0f; playerZ = 4f; cameraAngle = 0f; jumpY = 0f; jumpVelocity = 0f
+        found = 0; defeated = 0; health = 100; stamina = 100; coins = 0
+        ammo = 30; reserveAmmo = 120; score = 0
+        gameWon = false; gameOver = false; portalUnlocked = false
+        attackCooldown = 0f; shotCooldown = 0f; hurtCooldown = 0f; reloadTimer = 0f
+        for (i in taken.indices) taken[i] = false
+        for (i in orbTaken.indices) orbTaken[i] = false
+        for (i in chestTaken.indices) chestTaken[i] = false
+        val scale = 1f + (currentLevel - 1) * .25f
+        for (i in enemyHp.indices) {
+            enemyHp[i] = if (i < 2 || currentLevel > 1) (3 * scale).toInt().coerceAtLeast(2) else 0
+            enemyAttack[i] = 0f
+        }
+    }
 
     private fun sphere(x: Float, y: Float, z: Float, sx: Float, sy: Float, sz: Float, r: Float, g: Float, b: Float) {
         Matrix.setIdentityM(model, 0)
