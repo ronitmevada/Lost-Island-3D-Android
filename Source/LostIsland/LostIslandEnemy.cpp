@@ -1,4 +1,5 @@
 #include "LostIslandEnemy.h"
+#include "AIController.h"
 #include "LostIslandCharacter.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -25,7 +26,7 @@ void ALostIslandEnemy::Tick(float DeltaSeconds)
     if(!Player) return;
     const float Distance=FVector::Dist(GetActorLocation(),Player->GetActorLocation());
     if(Distance>DetectionRange) return;
-    if(Distance>AttackRange) MoveToActor(Player,80.f);
+    if(Distance>AttackRange) { if(AAIController* AI=Cast<AAIController>(GetController())) AI->MoveToActor(Player,80.f); }
     else if(AttackCooldown<=0.f) AttackPlayer(Player);
 }
 void ALostIslandEnemy::AttackPlayer(AActor* Player)
