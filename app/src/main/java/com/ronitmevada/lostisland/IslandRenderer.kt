@@ -30,6 +30,7 @@ class IslandRenderer : GLSurfaceView.Renderer {
     @Volatile var weaponDamage = 1
     @Volatile var difficulty = 1
     @Volatile var currentLevel = 1
+    @Volatile var graphicsQuality = 1
     private var reloadTimer = 0f
     private var shotCooldown = 0f
 
@@ -134,7 +135,8 @@ class IslandRenderer : GLSurfaceView.Renderer {
             box(17.4f,.02f,waveZ,.35f,.045f,2.4f,.83f,.75f,.52f)
         }
         // Distant forest belt expands the playable world beyond the central ruins.
-        for (i in 0 until 54) {
+        val forestCount = when (graphicsQuality) { 0 -> 24; 2 -> 84; else -> 54 }
+        for (i in 0 until forestCount) {
             val a = i * 2.399f
             val radius = 22f + (i % 5) * 2.8f
             val tx = cos(a) * radius
@@ -250,8 +252,8 @@ class IslandRenderer : GLSurfaceView.Renderer {
                         val dz = enemyZ[i]-playerZ
                         val distance2 = dx*dx+dz*dz
                         val distance = sqrt(distance2)
-                        val facingX = -sin(cameraAngle)
-                        val facingZ = cos(cameraAngle)
+                        val facingX = sin(cameraAngle)
+                        val facingZ = -cos(cameraAngle)
                         val dot = if (distance > .001f) (dx*facingX + dz*facingZ)/distance else 1f
                         if (distance2 < 400f && dot > .12f) {
                             enemyHp[i] = (enemyHp[i]-weaponDamage).coerceAtLeast(0)
@@ -317,7 +319,7 @@ class IslandRenderer : GLSurfaceView.Renderer {
         for (i in chestTaken.indices) chestTaken[i] = false
         val scale = 1f + (currentLevel - 1) * .25f
         for (i in enemyHp.indices) {
-            enemyHp[i] = if (i < 2 || currentLevel > 1) (3 * scale).toInt().coerceAtLeast(2) else 0
+            enemyHp[i] = (3 * scale).toInt().coerceAtLeast(2)
             enemyAttack[i] = 0f
         }
     }
