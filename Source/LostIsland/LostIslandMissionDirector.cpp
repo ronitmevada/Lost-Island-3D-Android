@@ -1,10 +1,19 @@
 #include "LostIslandMissionDirector.h"
 #include "LostIslandEnemy.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 
 ALostIslandMissionDirector::ALostIslandMissionDirector()
 {
-    PrimaryActorTick.bCanEverTick=false;
+    PrimaryActorTick.bCanEverTick=true;
+}
+void ALostIslandMissionDirector::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if(!bMissionStarted) return;
+    int32 Alive=0;
+    for(TActorIterator<ALostIslandEnemy> It(GetWorld());It;++It) ++Alive;
+    EnemiesRemaining=Alive;
 }
 void ALostIslandMissionDirector::StartMission(int32 Level)
 {
