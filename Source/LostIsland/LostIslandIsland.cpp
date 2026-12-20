@@ -48,9 +48,8 @@ void ALostIslandIsland::GenerateTerrain()
     for(int32 Y=0;Y<N;++Y) for(int32 X=0;X<N;++X)
     {
         const int32 A=Y*(N+1)+X, B=A+1, C=A+N+1, D=C+1;
-        T.Append({A,C,B,B,C,D});
+        T.Add(A); T.Add(C); T.Add(B); T.Add(B); T.Add(C); T.Add(D);
     }
-    TArray<FLinearColor> Empty;
     Terrain->CreateMeshSection(0,V,T,Normals,UV,Colors,Tangents,true);
     Terrain->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 }
